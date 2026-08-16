@@ -7,7 +7,7 @@ export default function Shell({ stageId, children, headerRight }) {
     <div className="shell">
       <header className="shell-header">
         <div className="brand">
-          <span className="brand-mark">सेतु</span>
+          <span className="brand-mark">S</span>
           <span className="brand-name">Setu Credit</span>
         </div>
         {headerRight}

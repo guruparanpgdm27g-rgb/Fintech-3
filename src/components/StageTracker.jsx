@@ -1,26 +1,24 @@
 import { STAGES } from '../lib/journey';
 
 export default function StageTracker({ currentIndex }) {
+  const current = STAGES[currentIndex];
+  const total = STAGES.length;
+
   return (
     <div className="stage-tracker">
-      {STAGES.map((stage, i) => {
-        const state = i < currentIndex ? 'done' : i === currentIndex ? 'active' : 'pending';
-        return (
-          <div className="stage-item" key={stage.id}>
-            <div className={`stamp stamp--${state}`}>
-              {state === 'done' ? (
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none">
-                  <path d="M4 12.5L9.5 18L20 6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : (
-                <span className="stamp-dot" />
-              )}
-            </div>
-            <span className={`stage-label stage-label--${state}`}>{stage.label}</span>
-            {i < STAGES.length - 1 && <div className={`stage-connector ${i < currentIndex ? 'stage-connector--done' : ''}`} />}
+      <div className="stage-rail">
+        {STAGES.map((stage, i) => (
+          <div className="stage-segment" key={stage.id}>
+            <div
+              className="stage-segment-fill"
+              style={{ width: i < currentIndex ? '100%' : i === currentIndex ? '55%' : '0%' }}
+            />
           </div>
-        );
-      })}
+        ))}
+      </div>
+      <span className="stage-current-label">
+        Step {currentIndex + 1} of {total} <span>— {current.label}</span>
+      </span>
     </div>
   );
 }

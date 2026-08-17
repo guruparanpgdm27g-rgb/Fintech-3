@@ -6,6 +6,10 @@ export default function StageTracker({ currentIndex }) {
 
   return (
     <div className="stage-tracker">
+      <div className="stage-tracker-top">
+        <span className="stage-current-label">{current.label}</span>
+        <span className="stage-count">{currentIndex + 1}/{total}</span>
+      </div>
       <div className="stage-rail">
         {STAGES.map((stage, i) => (
           <div className="stage-segment" key={stage.id}>
@@ -16,9 +20,6 @@ export default function StageTracker({ currentIndex }) {
           </div>
         ))}
       </div>
-      <span className="stage-current-label">
-        Step {currentIndex + 1} of {total} <span>— {current.label}</span>
-      </span>
     </div>
   );
 }

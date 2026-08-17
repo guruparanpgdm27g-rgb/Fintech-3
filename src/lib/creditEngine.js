@@ -6,7 +6,20 @@
 //
 // This is intentionally a rules engine, not a black box — a viva panel
 // should be able to see exactly why a profile was approved, referred,
-// or rejected.
+// or rejected, and which named data source each signal came from.
+//
+// Alt-data sources modelled here (each altData object below documents
+// which real-world source it represents):
+//   - UPI transaction history      → pulled via Account Aggregator (AA) from
+//                                     the applicant's UPI-linked bank account
+//                                     (e.g. PhonePe/GPay/Paytm rails, HDFC/ICICI AA)
+//   - Utility bill payment record  → electricity/DTH/broadband payment history,
+//                                     sourced via Account Aggregator "utility" FIP
+//                                     (e.g. BBPS-linked Bharat Bill Payment records)
+//   - Bank balance & bounce history→ 6-month bank statement via AA (Account
+//                                     Aggregator, e.g. Setu AA, Finvu, OneMoney)
+//   - Mobile/device signals        → recharge regularity as a income-proxy
+//     (used for the gig-worker profile only, where bureau data doesn't exist)
 
 export const PROFILES = [
   {
@@ -29,9 +42,12 @@ export const PROFILES = [
     altData: {
       upiMonthlyTxnCount: 84,
       upiMonthlyInflow: 94500,
+      upiSource: 'Google Pay + HDFC Bank (via Account Aggregator)',
       utilityBillOnTimeRate: 0.98,
+      utilitySource: 'BSES electricity + Airtel broadband (BBPS records via AA)',
       avgBankBalance: 62000,
       bounceCount6m: 0,
+      bankSource: 'HDFC Bank salary account, 6-month statement via Setu AA',
     },
   },
   {
@@ -54,9 +70,12 @@ export const PROFILES = [
     altData: {
       upiMonthlyTxnCount: 146, // high-frequency small-ticket gig earnings
       upiMonthlyInflow: 39200,
+      upiSource: 'PhonePe — Swiggy/Zomato/Uber gig-platform payout deposits',
       utilityBillOnTimeRate: 0.91,
+      utilitySource: 'Prepaid mobile recharge regularity (Jio, via AA device-linked FIP)',
       avgBankBalance: 8400,
       bounceCount6m: 0,
+      bankSource: 'Kotak 811 savings account, 6-month statement via Finvu AA',
     },
   },
   {
@@ -79,9 +98,12 @@ export const PROFILES = [
     altData: {
       upiMonthlyTxnCount: 52,
       upiMonthlyInflow: 51000,
+      upiSource: 'Paytm + Axis Bank (via Account Aggregator)',
       utilityBillOnTimeRate: 0.83,
+      utilitySource: 'Tata Power electricity + Jio Fiber (BBPS records via AA)',
       avgBankBalance: 3100,
       bounceCount6m: 1,
+      bankSource: 'Axis Bank account, 6-month statement via OneMoney AA',
     },
   },
   {
@@ -104,9 +126,12 @@ export const PROFILES = [
     altData: {
       upiMonthlyTxnCount: 21,
       upiMonthlyInflow: 24500,
+      upiSource: 'Paytm + Union Bank of India (via Account Aggregator)',
       utilityBillOnTimeRate: 0.58,
+      utilitySource: 'BSES electricity (BBPS records via AA) — repeated late payments',
       avgBankBalance: 900,
       bounceCount6m: 4,
+      bankSource: 'Union Bank account, 6-month statement via Finvu AA',
     },
   },
   {
@@ -129,9 +154,12 @@ export const PROFILES = [
     altData: {
       upiMonthlyTxnCount: 97,
       upiMonthlyInflow: 60800,
+      upiSource: 'Google Pay + ICICI Bank (via Account Aggregator)',
       utilityBillOnTimeRate: 0.95,
+      utilitySource: 'Adani Electricity + ACT Fibernet (BBPS records via AA)',
       avgBankBalance: 34000,
       bounceCount6m: 0,
+      bankSource: 'ICICI Bank salary account, 6-month statement via Setu AA',
     },
   },
 ];
@@ -159,6 +187,71 @@ export function altDataScore(altData) {
   return Math.round(Math.min(total, 100));
 }
 
+// Breaks the composite alt-data score into its named, sourced components —
+// used to generate specific, evidence-backed reasons instead of a single
+// opaque number. Each component records the underlying data source so the
+// rationale can say *where* the signal came from, not just what it was.
+export function altDataBreakdown(altData) {
+  const {
+    upiMonthlyTxnCount,
+    upiMonthlyInflow,
+    upiSource,
+    utilityBillOnTimeRate,
+    utilitySource,
+    avgBankBalance,
+    bounceCount6m,
+    bankSource,
+  } = altData;
+
+  return [
+    {
+      key: 'upiFrequency',
+      label: 'UPI transaction frequency',
+      source: upiSource,
+      value: `${upiMonthlyTxnCount} transactions/month`,
+      score: Math.round(Math.min(upiMonthlyTxnCount / 100, 1) * 25),
+      maxScore: 25,
+      positive: upiMonthlyTxnCount >= 50,
+    },
+    {
+      key: 'inflowStability',
+      label: 'Monthly inflow stability',
+      source: upiSource,
+      value: `₹${upiMonthlyInflow.toLocaleString('en-IN')}/month average credit`,
+      score: Math.round(Math.min(upiMonthlyInflow / 60000, 1) * 20),
+      maxScore: 20,
+      positive: upiMonthlyInflow >= 35000,
+    },
+    {
+      key: 'billPayment',
+      label: 'Utility bill payment regularity',
+      source: utilitySource,
+      value: `${Math.round(utilityBillOnTimeRate * 100)}% on-time over trailing 12 months`,
+      score: Math.round(utilityBillOnTimeRate * 25),
+      maxScore: 25,
+      positive: utilityBillOnTimeRate >= 0.85,
+    },
+    {
+      key: 'bankBalance',
+      label: 'Average bank balance',
+      source: bankSource,
+      value: `₹${avgBankBalance.toLocaleString('en-IN')} average (6-month)`,
+      score: Math.round(Math.min(avgBankBalance / 40000, 1) * 15),
+      maxScore: 15,
+      positive: avgBankBalance >= 15000,
+    },
+    {
+      key: 'bounces',
+      label: 'Payment bounces / returns',
+      source: bankSource,
+      value: `${bounceCount6m} bounce${bounceCount6m === 1 ? '' : 's'} in last 6 months`,
+      score: Math.max(15 - Math.min(bounceCount6m, 5) * 3, 0),
+      maxScore: 15,
+      positive: bounceCount6m === 0,
+    },
+  ];
+}
+
 // --- Foir: fixed obligation to income ratio ---
 export function foir(monthlyIncome, existingEMI, proposedEMI) {
   return (existingEMI + proposedEMI) / monthlyIncome;
@@ -171,11 +264,31 @@ function estimateEmi(principal, months, annualRate) {
   return (principal * r * Math.pow(1 + r, months)) / (Math.pow(1 + r, months) - 1);
 }
 
+// Picks the 1-2 alt-data components that most explain the decision direction,
+// and phrases them as a specific, sourced sentence — e.g. naming the UPI app,
+// the electricity provider, or the AA-pulled bank account. Used to make each
+// decision's rationale concrete rather than a bare score reference.
+function citeAltDataSignals(breakdown, { wantPositive, count = 2 }) {
+  const sorted = [...breakdown]
+    .filter((c) => c.positive === wantPositive)
+    .sort((a, b) => {
+      const aGap = wantPositive ? a.score / a.maxScore : 1 - a.score / a.maxScore;
+      const bGap = wantPositive ? b.score / b.maxScore : 1 - b.score / b.maxScore;
+      return bGap - aGap;
+    })
+    .slice(0, count);
+
+  return sorted.map(
+    (c) => `${c.label}: ${c.value} (source: ${c.source}).`
+  );
+}
+
 // --- Core decision engine ---
-// Returns { decision, reasons[], approvedAmount, tenureMonths, apr, altScore, foirValue }
+// Returns { decision, reasons[], approvedAmount, tenureMonths, apr, altScore, foirValue, altBreakdown }
 export function decide(profile) {
   const { bureauScore, monthlyIncome, existingEMI, requestedAmount, requestedTenureMonths, altData } = profile;
   const altScore = altDataScore(altData);
+  const altBreakdown = altDataBreakdown(altData);
   const reasons = [];
 
   // Base rate card, adjusted by risk tier
@@ -190,48 +303,60 @@ export function decide(profile) {
   if (hasThickBureau && bureauScore >= 750 && altScore >= 60) {
     tier = 'approve';
     apr = 13.5;
-    reasons.push(`Bureau score ${bureauScore} with ${profile.bureauHistoryMonths} months of history clears the prime threshold (≥750).`);
-    reasons.push(`Alt-data composite score ${altScore}/100 confirms stable cash-flow behaviour.`);
+    reasons.push(`Bureau score ${bureauScore} with ${profile.bureauHistoryMonths} months of credit history clears the prime approval threshold (≥750), sourced from a bureau enquiry (e.g. CIBIL/Experian pull).`);
+    reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: true, count: 2 }));
+    reasons.push(`Combined alt-data composite score: ${altScore}/100 — confirms stable cash-flow behaviour independently of the bureau score.`);
   } else if (hasThickBureau && bureauScore >= 650 && bureauScore < 750) {
     if (altData.bounceCount6m >= 3 || altScore < 40) {
       tier = 'reject';
-      reasons.push(`Bureau score ${bureauScore} is near-prime, but alt-data score ${altScore}/100 and ${altData.bounceCount6m} bounces in 6 months indicate active repayment stress.`);
+      reasons.push(`Bureau score ${bureauScore} is near-prime (650–750 band), but supporting alt-data is weak (composite ${altScore}/100).`);
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: false, count: 2 }));
     } else if (altData.bounceCount6m >= 1 || altScore < 55) {
       tier = 'refer';
       apr = 19;
-      reasons.push(`Bureau score ${bureauScore} is near-prime; ${altData.bounceCount6m} bounce(s) in the last 6 months flags manual underwriter review before disbursal.`);
+      reasons.push(`Bureau score ${bureauScore} is near-prime; alt-data composite ${altScore}/100 shows one or more caution signals, so this is routed to manual underwriter review rather than auto-decisioned.`);
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: false, count: 1 }));
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: true, count: 1 }));
     } else {
       tier = 'approve';
       apr = 16.5;
-      reasons.push(`Bureau score ${bureauScore} and clean alt-data (score ${altScore}/100) support approval at a standard near-prime rate.`);
+      reasons.push(`Bureau score ${bureauScore} (near-prime) combined with a clean alt-data profile (composite ${altScore}/100) supports approval at a standard near-prime rate.`);
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: true, count: 2 }));
     }
   } else if (hasThickBureau && bureauScore < 650) {
     tier = 'reject';
-    reasons.push(`Bureau score ${bureauScore} falls below the subprime cutoff (650) for unsecured lending.`);
+    reasons.push(`Bureau score ${bureauScore} falls below the subprime cutoff (650) for unsecured lending, per bureau enquiry.`);
+    reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: false, count: 2 }));
   } else if (hasThinBureau) {
     if (bureauScore >= 680 && altScore >= 55) {
       tier = 'approve';
       apr = 15.5;
-      reasons.push(`Short bureau history (${profile.bureauHistoryMonths} months) but score ${bureauScore} plus strong alt-data (${altScore}/100) supports approval at a slightly conservative rate.`);
+      reasons.push(`Bureau history is short (${profile.bureauHistoryMonths} months) but the available score (${bureauScore}) is strong, and alt-data corroborates it (composite ${altScore}/100).`);
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: true, count: 2 }));
     } else {
       tier = 'refer';
       apr = 18.5;
-      reasons.push(`Bureau history is short (${profile.bureauHistoryMonths} months); routing to alt-data-weighted manual review rather than auto-decisioning.`);
+      reasons.push(`Bureau history is short (${profile.bureauHistoryMonths} months); routing to alt-data-weighted manual review rather than auto-decisioning on a thin file.`);
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: true, count: 1 }));
     }
   } else if (noBureau) {
     // Thin/no-file: alt-data becomes the primary signal
     if (altScore >= 65) {
       tier = 'approve';
       apr = 20;
-      reasons.push('No bureau footprint — decision based entirely on alternative data.');
-      reasons.push(`Alt-data composite score ${altScore}/100 (UPI transaction frequency, inflow stability, utility payment regularity) clears the no-bureau approval bar (≥65).`);
+      reasons.push('No bureau footprint (new-to-credit applicant) — decision based entirely on alternative data pulled via Account Aggregator consent.');
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: true, count: 3 }));
+      reasons.push(`Combined alt-data composite score: ${altScore}/100, clearing the no-bureau approval bar (≥65).`);
     } else if (altScore >= 45) {
       tier = 'refer';
       apr = 22;
-      reasons.push(`No bureau footprint and alt-data score ${altScore}/100 is borderline — routed to manual underwriter review.`);
+      reasons.push(`No bureau footprint and alt-data composite ${altScore}/100 is borderline — routed to manual underwriter review rather than auto-approved or auto-rejected.`);
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: true, count: 1 }));
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: false, count: 1 }));
     } else {
       tier = 'reject';
-      reasons.push(`No bureau footprint and alt-data score ${altScore}/100 is too weak to support unsecured lending.`);
+      reasons.push(`No bureau footprint and alt-data composite ${altScore}/100 is too weak to support unsecured lending on its own.`);
+      reasons.push(...citeAltDataSignals(altBreakdown, { wantPositive: false, count: 2 }));
     }
   }
 
@@ -247,7 +372,7 @@ export function decide(profile) {
     const maxEmi = monthlyIncome * 0.55 - existingEMI;
     if (maxEmi <= 0) {
       tier = 'reject';
-      reasons.push(`Fixed-obligation-to-income ratio of ${(foirValue * 100).toFixed(0)}% exceeds policy limit (55%) even before this loan; existing EMI already consumes too much of income.`);
+      reasons.push(`Fixed-obligation-to-income ratio (FOIR) of ${(foirValue * 100).toFixed(0)}% exceeds the 55% policy limit even before this loan — existing EMI of ₹${existingEMI.toLocaleString('en-IN')} already consumes too much of monthly income (₹${monthlyIncome.toLocaleString('en-IN')}), per Account Aggregator bank statement analysis.`);
     } else {
       const r = apr / 12 / 100;
       const n = tenureMonths;
@@ -255,10 +380,9 @@ export function decide(profile) {
       approvedAmount = Math.max(Math.floor(approvedAmount / 1000) * 1000, 0);
       if (approvedAmount < requestedAmount * 0.3 || approvedAmount < 10000) {
         tier = 'reject';
-        reasons.push(`Requested amount of ₹${requestedAmount.toLocaleString('en-IN')} would breach the 55% FOIR policy limit; sustainable amount is too low to be viable.`);
+        reasons.push(`Requested amount of ₹${requestedAmount.toLocaleString('en-IN')} would breach the 55% FOIR policy limit; the sustainable amount is too low to be a viable unsecured loan.`);
       } else {
-        tier = tier === 'approve' ? 'approve' : tier;
-        reasons.push(`Requested amount trimmed from ₹${requestedAmount.toLocaleString('en-IN')} to ₹${approvedAmount.toLocaleString('en-IN')} to keep FOIR within the 55% policy limit.`);
+        reasons.push(`Requested amount trimmed from ₹${requestedAmount.toLocaleString('en-IN')} to ₹${approvedAmount.toLocaleString('en-IN')} to keep FOIR within the 55% policy limit (existing EMI ₹${existingEMI.toLocaleString('en-IN')} on income of ₹${monthlyIncome.toLocaleString('en-IN')}).`);
       }
     }
   }
@@ -270,6 +394,7 @@ export function decide(profile) {
     tenureMonths,
     apr,
     altScore,
+    altBreakdown,
     foirValue,
     estimatedEmi: tier === 'reject' ? 0 : Math.round(estimateEmi(approvedAmount, tenureMonths, apr)),
   };

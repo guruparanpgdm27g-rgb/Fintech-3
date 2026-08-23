@@ -8,12 +8,12 @@ const NAV_ITEMS = [
   { id: 'profile', label: 'Profile', icon: ProfileIcon },
 ];
 
-export default function Shell({ stageId, activeNav = 'apply', onNavChange, children, initials = 'GS' }) {
+export default function Shell({ stageId, activeNav = 'apply', onNavChange, children, initials = 'GS', embedded = false }) {
   const idx = stageIndex(stageId);
   const inFlow = idx >= 0;
 
   return (
-    <div className="app-frame">
+    <div className={`app-frame ${embedded ? 'app-frame--embedded' : ''}`}>
       <div className="shell">
         <header className="shell-header">
           <div className="brand">

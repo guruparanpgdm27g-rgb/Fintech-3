@@ -7,15 +7,29 @@ disbursal — entirely client-side, no real APIs are called.
 
 ## What's inside
 
+- **A public landing page** (`src/components/LandingPage.jsx`) — hero, how-it-works,
+  a transparent breakdown of the underwriting engine, and the live app embedded
+  in a phone-frame mockup you can actually use inline.
+- **The live app itself** (`src/components/LoanApp.jsx`), reusable both embedded
+  (inside the landing page's phone frame) and standalone at `/#/app` (full-screen,
+  what your QR code should point to for the phone demo requirement).
 - **5 borrower profiles** (`src/lib/creditEngine.js`) spanning the full decision spread:
   prime salaried approval, gig-worker thin-file approval (alt-data only), near-prime
   refer-for-review, subprime reject, and short-history young-professional approval.
 - **A rules-based credit engine** — bureau tier + FOIR (fixed obligation to income ratio)
-  + an alt-data composite score built from UPI transaction frequency, inflow stability,
-  utility bill payment regularity, average balance, and bounce count. Every decision comes
-  with a plain-English rationale so you can defend it in the viva.
+  + a named, sourced alt-data score built from UPI transaction frequency, inflow
+  stability, utility bill payment regularity, average balance, and bounce count, each
+  citing the specific data source (e.g. "PhonePe gig-platform payouts", "BBPS electricity
+  records via AA"). Every decision comes with a plain-English, evidence-backed rationale.
 - **7-stage journey**: Consent → e-KYC (Aadhaar) → DigiLocker → Bank/AA → Underwriting →
   Offer & e-Sign → Disbursal.
+
+## Routes
+
+- `/` — the public landing page (marketing copy, journey explainer, underwriting
+  transparency section, and the live app embedded in a phone-frame mockup)
+- `/#/app` — the standalone, full-screen app. **This is the URL your QR code should
+  point to**, since it's the actual phone-usable product without landing-page chrome.
 
 ## Run it locally
 
